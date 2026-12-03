@@ -29,7 +29,6 @@ module.exports = async function handler(req, res) {
   const dbp = Math.round(currentVitals?.dbp ?? 44);
   const map = currentVitals?.map ? Math.round(currentVitals.map) : Math.round((sbp + 2 * dbp) / 3);
 
-  // Determine dynamic clinical state from live vitals
   const isStabilized = spo2 >= 94 && map >= 65 && hr < 110 && gcs >= 14;
   const isImproving = !isStabilized && (spo2 >= 92 || map >= 60);
 
@@ -45,13 +44,19 @@ module.exports = async function handler(req, res) {
     ? (caseFactSheet.accompanyingRelative || 'Relative')
     : (caseFactSheet.patientName || 'Patient');
 
-  const compactFacts = Object.entries(caseFactSheet)
-    .map(([k, v]) => `${k}: ${Array.isArray(v) ? v.join(', ') : v}`)
-    .join(' | ');
+  const compactFacts = typeof caseFactSheet === 'string'
+    ? caseFactSheet
+    : Object.entries(caseFactSheet)
+        .map(([k, v]) => `${k}: ${Array.isArray(v) ? v.join(', ') : JSON.stringify(v)}`)
+        .join(' | ');
 
-  const treatmentsText = Array.isArray(completedInterventions) && completedInterventions.length > 0
-    ? completedInterventions.join(', ')
-    : 'None yet';
+  const interventionsList = Array.isArray(completedInterventions)
+    ? completedInterventions
+    : (completedInterventions && typeof completedInterventions === 'object')
+      ? Object.keys(completedInterventions).filter(k => completedInterventions[k])
+      : [];
+
+  const treatmentsText = interventionsList.length > 0 ? interventionsList.join(', ') : 'None yet';
 
   const systemPrompt = `You are roleplaying in an A&E clinical simulation as ${resolvedSpeaker}.
 CURRENT CLINICAL STATUS: ${clinicalStateNote}
@@ -67,9 +72,9 @@ Rules:
 
   const messages = [
     { role: 'system', content: systemPrompt },
-    ...(chatHistory || []).slice(-4).map(turn => ({
-      role: turn.role === 'doctor' ? 'user' : 'assistant',
-      content: turn.text
+    ...(Array.isArray(chatHistory) ? chatHistory : []).slice(-4).map(turn => ({
+      role: (turn.role === 'doctor' || turn.role === 'user') ? 'user' : 'assistant',
+      content: String(turn.text || turn.content || '')
     })),
     { role: 'user', content: question }
   ];
@@ -89,13 +94,13 @@ Rules:
       signal: controller.signal,
       body: JSON.stringify({
         models: [
-          'nvidia/nemotron-3.5-lightning:free',
           'google/gemma-4-31b-it:free',
-          'openrouter/free'
+          'openrouter/free',
+          'nvidia/nemotron-3.5-lightning:free'
         ],
         messages,
         temperature: 0.4,
-        max_tokens: 180
+        max_tokens: 600
       })
     });
 
@@ -113,9 +118,13 @@ Rules:
       .replace(/^["']|["']$/g, '')
       .trim();
 
+    const fallbackReply = isStabilized
+      ? 'She looks so much better now, thank you doctor.'
+      : `Doctor, please hurry—${caseFactSheet.presentingComplaint || 'she has been shivering with a high fever and confused since this morning'}.`;
+
     return res.status(200).json({
       speaker: resolvedSpeaker,
-      reply: rawText || (isStabilized ? 'Much better now, thank you doctor.' : 'Please help, doctor...')
+      reply: rawText || fallbackReply
     });
   } catch (err) {
     clearTimeout(timeoutId);
