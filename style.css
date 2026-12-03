@@ -1059,3 +1059,347 @@
     padding: 0 14px;
     cursor: pointer;
   }
+
+  .handoff-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 12px;
+  padding: 6px 2px;
+}
+
+.clinical-card {
+  background: rgba(15, 23, 42, 0.85);
+  border: 1px solid rgba(56, 189, 248, 0.22);
+  border-radius: 10px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.clinical-card h4 {
+  margin: 0 0 2px;
+  font-size: 0.85rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #38bdf8;
+}
+
+.sbar-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.field-label {
+  font-size: 0.75rem;
+  color: #94a3b8;
+}
+
+.clinical-input,
+.clinical-textarea {
+  width: 100%;
+  background: #0b1120;
+  color: #f1f5f9;
+  border: 1px solid #334155;
+  border-radius: 6px;
+  padding: 7px 10px;
+  font-size: 0.82rem;
+  font-family: inherit;
+}
+
+.primary-action-btn,
+.handoff-submit-btn {
+  align-self: flex-start;
+  border: none;
+  border-radius: 6px;
+  padding: 8px 14px;
+  font-weight: 600;
+  font-size: 0.82rem;
+  cursor: pointer;
+}
+
+.primary-action-btn {
+  background: #0284c7;
+  color: #fff;
+}
+
+.handoff-submit-btn {
+  background: #10b981;
+  color: #052e16;
+}
+
+.status-note {
+  font-size: 0.76rem;
+  color: #34d399;
+}
+
+.tabs-row::-webkit-scrollbar {
+  height: 4px;
+}
+
+.tabs-row::-webkit-scrollbar-thumb {
+  background: rgba(56, 189, 248, 0.35);
+  border-radius: 999px;
+}
+
+select.clerking-input option,
+select.clerking-input optgroup {
+  background: #0f172a;
+  color: #f1f5f9;
+}
+
+/* =========================================================
+   WELCOME & DEPARTMENT SELECTOR OVERLAYS
+========================================================= */
+.entry-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: radial-gradient(circle at 50% 35%, rgba(14, 116, 144, 0.28), rgba(2, 6, 23, 0.94) 70%);
+  backdrop-filter: blur(14px);
+  cursor: default;
+}
+
+.entry-overlay.active {
+  display: flex;
+}
+
+.welcome-card {
+  max-width: 540px;
+  width: 100%;
+  padding: 36px 32px;
+  text-align: center;
+  border: 1px solid rgba(56, 189, 248, 0.32);
+  border-radius: 18px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+  animation: floatCardIn 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes floatCardIn {
+  from {
+    opacity: 0;
+    transform: translateY(18px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+/* Pulsing Telemetry Ring + Live ECG Sweep */
+.pulse-ring-wrap {
+  position: relative;
+  width: 112px;
+  height: 112px;
+  margin: 0 auto 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.pulse-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 2px solid rgba(56, 189, 248, 0.55);
+  animation: radarPulse 2.4s infinite ease-out;
+}
+
+.pulse-ring.delay {
+  animation-delay: 1.2s;
+}
+
+@keyframes radarPulse {
+  0% {
+    transform: scale(0.75);
+    opacity: 0.9;
+  }
+  100% {
+    transform: scale(1.45);
+    opacity: 0;
+  }
+}
+
+.pulse-core {
+  width: 96px;
+  height: 96px;
+  border-radius: 50%;
+  background: rgba(15, 23, 42, 0.95);
+  border: 1.5px solid rgba(56, 189, 248, 0.5);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 0 28px rgba(56, 189, 248, 0.25);
+}
+
+.ekg-svg {
+  width: 74px;
+  height: 28px;
+}
+
+.ekg-line {
+  stroke-dasharray: 180;
+  stroke-dashoffset: 180;
+  animation: drawEkg 2.2s infinite ease-in-out;
+}
+
+@keyframes drawEkg {
+  0% {
+    stroke-dashoffset: 180;
+  }
+  55% {
+    stroke-dashoffset: 0;
+  }
+  100% {
+    stroke-dashoffset: -180;
+  }
+}
+
+.welcome-title {
+  font-family: 'Space Grotesk', sans-serif;
+  font-size: 2.15rem;
+  font-weight: 700;
+  margin: 0 0 10px;
+  color: #f8fafc;
+  letter-spacing: -0.02em;
+}
+
+.welcome-title span {
+  color: #38bdf8;
+  text-shadow: 0 0 24px rgba(56, 189, 248, 0.45);
+}
+
+.welcome-sub {
+  font-size: 0.94rem;
+  line-height: 1.6;
+  color: #94a3b8;
+  margin: 0 0 26px;
+}
+
+.welcome-start-btn {
+  background: linear-gradient(135deg, #0284c7, #38bdf8);
+  color: #041322;
+  border: none;
+  border-radius: 10px;
+  padding: 13px 28px;
+  font-size: 0.98rem;
+  font-weight: 700;
+  cursor: pointer !important;
+  letter-spacing: 0.01em;
+  box-shadow: 0 10px 25px rgba(56, 189, 248, 0.35);
+  transition: transform 0.18s ease, box-shadow 0.18s ease;
+}
+
+.welcome-start-btn:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 14px 32px rgba(56, 189, 248, 0.5);
+}
+
+/* Department Selector Lobby */
+.dept-card {
+  max-width: 760px;
+  width: 100%;
+  padding: 28px;
+  border-radius: 18px;
+  border: 1px solid rgba(56, 189, 248, 0.28);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.7);
+  animation: floatCardIn 0.35s ease;
+}
+
+.dept-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 20px;
+}
+
+.dept-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.dept-tile {
+  text-align: left;
+  border-radius: 14px;
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-family: inherit;
+  transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.dept-tile.active-dept {
+  background: linear-gradient(145deg, rgba(14, 116, 144, 0.28), rgba(15, 23, 42, 0.92));
+  border: 1.5px solid #38bdf8;
+  box-shadow: 0 0 24px rgba(56, 189, 248, 0.22);
+  cursor: pointer;
+}
+
+.dept-tile.active-dept:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 12px 30px rgba(56, 189, 248, 0.35);
+}
+
+.dept-tile.locked-dept {
+  background: rgba(15, 23, 42, 0.45);
+  border: 1px solid rgba(100, 116, 139, 0.22);
+  opacity: 0.48;
+  filter: grayscale(0.85);
+  cursor: not-allowed;
+  user-select: none;
+}
+
+.dept-tile-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.dept-icon {
+  font-size: 1.45rem;
+}
+
+.dept-status-pill {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.68rem;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 999px;
+}
+
+.dept-status-pill.live {
+  background: rgba(16, 185, 129, 0.18);
+  color: #34d399;
+  border: 1px solid rgba(16, 185, 129, 0.4);
+}
+
+.dept-status-pill.soon {
+  background: rgba(100, 116, 139, 0.2);
+  color: #94a3b8;
+}
+
+.dept-name {
+  font-size: 1.02rem;
+  font-weight: 700;
+  color: #f1f5f9;
+}
+
+.dept-desc {
+  font-size: 0.8rem;
+  line-height: 1.45;
+  color: #94a3b8;
+}
+
+@media (max-width: 640px) {
+  .dept-grid {
+    grid-template-columns: 1fr;
+  }
+}

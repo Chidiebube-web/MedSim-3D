@@ -19,6 +19,94 @@
   <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
 </head>
 <body>
+  <!-- STEP 1: ANIMATED WELCOME OVERLAY -->
+  <div class="entry-overlay active" id="welcome-screen">
+    <div class="welcome-card glass-panel">
+      <div class="pulse-ring-wrap">
+        <div class="pulse-ring"></div>
+        <div class="pulse-ring delay"></div>
+        <div class="pulse-core">
+          <svg viewBox="0 0 120 40" class="ekg-svg" aria-hidden="true">
+            <polyline
+              class="ekg-line"
+              fill="none"
+              stroke="#38bdf8"
+              stroke-width="3"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              points="0,20 28,20 35,12 42,20 48,20 53,4 60,36 66,14 72,20 82,20 90,11 98,20 120,20"
+            />
+          </svg>
+        </div>
+      </div>
+
+      <div class="brand-badge" style="margin:0 auto 10px;">INTERACTIVE 3D CLINICAL SIMULATOR</div>
+      <h1 class="welcome-title">Welcome to <span>MedSim 3D</span></h1>
+      <p class="welcome-sub">
+        Step into high-acuity hospital bays, clerk live AI patients, interpret bedside telemetry, and execute time-critical resuscitation protocols.
+      </p>
+
+      <button type="button" class="welcome-start-btn" id="btn-enter-hub">
+        Start Simulation →
+      </button>
+    </div>
+  </div>
+
+  <!-- STEP 2: CLINICAL DEPARTMENT SELECTOR POP-UP -->
+  <div class="entry-overlay" id="dept-screen">
+    <div class="dept-card glass-panel">
+      <div class="dept-header">
+        <div>
+          <div class="modal-status">CLINICAL ROTATION LOBBY</div>
+          <h2 class="modal-title" style="margin-bottom:4px;">Select Hospital Department</h2>
+          <p class="modal-desc" style="margin:0;">Choose an active clinical posting to begin patient clerking and management.</p>
+        </div>
+        <button type="button" class="btn-secondary" id="btn-back-welcome">← Back</button>
+      </div>
+
+      <div class="dept-grid">
+        <!-- ACTIVE: Accident & Emergency -->
+        <button type="button" class="dept-tile active-dept" id="btn-select-ae">
+          <div class="dept-tile-top">
+            <span class="dept-icon">🚨</span>
+            <span class="dept-status-pill live">● ACTIVE • 2 CASES</span>
+          </div>
+          <div class="dept-name">Accident &amp; Emergency (A&amp;E)</div>
+          <div class="dept-desc">Acute resuscitation bays, triage red emergencies, Sepsis Six &amp; SBAR hand-offs.</div>
+        </button>
+
+        <!-- LOCKED: ENT -->
+        <div class="dept-tile locked-dept" aria-disabled="true">
+          <div class="dept-tile-top">
+            <span class="dept-icon">👂</span>
+            <span class="dept-status-pill soon">COMING SOON</span>
+          </div>
+          <div class="dept-name">Ear, Nose &amp; Throat (ENT)</div>
+          <div class="dept-desc">Acute airway obstruction, epistaxis control, peritonsillar abscess &amp; vertigo workups.</div>
+        </div>
+
+        <!-- LOCKED: Paediatrics -->
+        <div class="dept-tile locked-dept" aria-disabled="true">
+          <div class="dept-tile-top">
+            <span class="dept-icon">🧸</span>
+            <span class="dept-status-pill soon">COMING SOON</span>
+          </div>
+          <div class="dept-name">Paediatrics</div>
+          <div class="dept-desc">Febrile child assessment, neonatal resuscitation, acute asthma &amp; weight-based dosing.</div>
+        </div>
+
+        <!-- LOCKED: Obstetrics & Gynaecology -->
+        <div class="dept-tile locked-dept" aria-disabled="true">
+          <div class="dept-tile-top">
+            <span class="dept-icon">🤰</span>
+            <span class="dept-status-pill soon">COMING SOON</span>
+          </div>
+          <div class="dept-name">Obstetrics &amp; Gynaecology (O&amp;G)</div>
+          <div class="dept-desc">Postpartum haemorrhage, eclampsia protocols, ectopic pregnancy &amp; labour ward emergencies.</div>
+        </div>
+      </div>
+    </div>
+  </div>
   <!-- 3D Viewport Canvas Container -->
   <div id="canvas-container"></div>
 
@@ -165,6 +253,8 @@
         <button class="tab-btn" data-tab="procedures">⚡ Bedside Procedures</button>
         <button class="tab-btn" data-tab="drugs">💉 IV Fluids &amp; Medications</button>
         <button class="tab-btn" data-tab="labs">🧪 Labs, Cultures &amp; Blood Gas</button>
+        <button class="tab-btn" data-tab="diagnosis">🩺 Provisional Diagnosis</button>
+        <button class="tab-btn" data-tab="handoff">📋 SBAR Hand-Off</button>
       </div>
       <div class="actions-scroll-track" id="actions-container"></div>
     </footer>

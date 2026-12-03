@@ -9,11 +9,17 @@
       speed: 1,
       ended: false,
       deteriorationWarned: false,
+      stabilizationNotified: false,
       clerkingTarget: 'Relative', // Default speaker ('Patient' or 'Relative')
       chatHistory: [],            // Stores recent Q&A turns for AI context
       isAskingQuestion: false,    // Prevents duplicate requests while awaiting AI
       lastDialogueSpeaker: null,
       lastDialogueReply: null,
+      provisionalDiagnosis: '',
+      provisionalDiagnosisLabel: '',
+      dxJustification: '',
+      handoffDestination: 'HDU',
+      handoffNotes: '',
       pendingLabs: [],
       baselineVitals: {},
       vitals: {},
@@ -37,7 +43,9 @@
         fluids: false,
         lac: false,
         uo: false
-      }
+      },
+      started: false,
+      elapsedSec: 0,
     };
   
     // Initialize 3D Scene
@@ -109,6 +117,12 @@
       div.className = `log-entry ${type}`;
       div.innerHTML = `<div class="log-time">[T+${formatTime(simState.elapsedSec)}]</div><div>${text}</div>`;
       feed.prepend(div);
+    }
+
+    function startSimulationClock() {
+      if (simState.started || simState.ended) return;
+      simState.started = true;
+      addLog('<strong>⏱️ Resuscitation Timer Started:</strong> 10-minute acute management window is now active.', 'info');
     }
   
     function scheduleLabResult(id, delaySec, callback) {
@@ -201,6 +215,150 @@
         return;
       }
   
+      if (tabName === 'diagnosis') {
+        const dxCard = document.createElement('div');
+        dxCard.className = 'clerking-input-card';
+        dxCard.style.flex = '1';
+        dxCard.innerHTML = `
+          <div class="clerking-input-top">
+            <span class="dialogue-speaker">WORKING / PROVISIONAL DIAGNOSIS</span>
+            <span class="action-tag">${simState.provisionalDiagnosis ? '✓ RECORDED' : 'REQUIRED FOR HAND-OFF'}</span>
+          </div>
+          <form class="clerking-form" id="dx-form" style="gap:8px;">
+            <select id="provisional-dx-select" class="clerking-input" style="flex:1.15;min-width:190px;">
+              <option value="">-- Select primary diagnosis --</option>
+              <optgroup label="Infectious / Septic Syndromes">
+                <option value="urosepsis" ${simState.provisionalDiagnosis === 'urosepsis' ? 'selected' : ''}>Septic Shock: Acute Pyelonephritis (Urosepsis)</option>
+                <option value="cap_sepsis" ${simState.provisionalDiagnosis === 'cap_sepsis' ? 'selected' : ''}>Septic Shock: Community-Acquired Pneumonia</option>
+                <option value="biliary_sepsis" ${simState.provisionalDiagnosis === 'biliary_sepsis' ? 'selected' : ''}>Septic Shock: Acute Cholangitis (Biliary)</option>
+                <option value="meningococcemia" ${simState.provisionalDiagnosis === 'meningococcemia' ? 'selected' : ''}>Bacterial Meningitis / Meningococcal Sepsis</option>
+                <option value="abdominal_sepsis" ${simState.provisionalDiagnosis === 'abdominal_sepsis' ? 'selected' : ''}>Intra-Abdominal Sepsis (Perforated Viscus)</option>
+                <option value="cellulitis_sepsis" ${simState.provisionalDiagnosis === 'cellulitis_sepsis' ? 'selected' : ''}>Septic Shock: Necrotizing Soft Tissue Infection</option>
+              </optgroup>
+              <optgroup label="Non-Infectious Shock &amp; Hemodynamic">
+                <option value="cardiogenic_shock" ${simState.provisionalDiagnosis === 'cardiogenic_shock' ? 'selected' : ''}>Cardiogenic Shock (Acute MI / HF)</option>
+                <option value="hypovolemic_shock" ${simState.provisionalDiagnosis === 'hypovolemic_shock' ? 'selected' : ''}>Hypovolemic / Occult Hemorrhagic Shock</option>
+                <option value="massive_pe" ${simState.provisionalDiagnosis === 'massive_pe' ? 'selected' : ''}>Obstructive Shock: Massive Pulmonary Embolism</option>
+                <option value="anaphylaxis" ${simState.provisionalDiagnosis === 'anaphylaxis' ? 'selected' : ''}>Distributive Shock: Anaphylaxis</option>
+              </optgroup>
+              <optgroup label="Metabolic &amp; Endocrine Differentials">
+                <option value="dka" ${simState.provisionalDiagnosis === 'dka' ? 'selected' : ''}>Diabetic Ketoacidosis (DKA) / HHS</option>
+                <option value="adrenal_crisis" ${simState.provisionalDiagnosis === 'adrenal_crisis' ? 'selected' : ''}>Acute Adrenal (Addisonian) Crisis</option>
+                <option value="thyroid_storm" ${simState.provisionalDiagnosis === 'thyroid_storm' ? 'selected' : ''}>Thyroid Storm (Thyrotoxic Crisis)</option>
+              </optgroup>
+            </select>
+            <input
+              type="text"
+              id="dx-justification-input"
+              class="clerking-input"
+              style="flex:1;"
+              value="${simState.dxJustification.replace(/"/g, '&quot;')}"
+              placeholder="Supporting findings (e.g., rigors, dysuria, flank pain, MAP < 65)..."
+              autocomplete="off"
+            />
+            <button type="submit" class="clerking-send-btn">Save Dx</button>
+          </form>
+        `;
+        container.appendChild(dxCard);
+
+        const infoCard = document.createElement('div');
+        infoCard.className = 'dialogue-card';
+        infoCard.innerHTML = `
+          <div class="dialogue-speaker">DOCUMENTED WORKING DIAGNOSIS</div>
+          <div class="dialogue-text">${
+            simState.provisionalDiagnosisLabel
+              ? `<strong>${simState.provisionalDiagnosisLabel}</strong>${simState.dxJustification ? `<br/><span style="opacity:0.85;font-size:0.82rem;">Reasoning: ${simState.dxJustification}</span>` : ''}`
+              : 'No provisional diagnosis recorded yet. Synthesize your history, A–E exam, and lab results to select the most likely cause.'
+          }</div>
+        `;
+        container.appendChild(infoCard);
+
+        dxCard.querySelector('#dx-form').addEventListener('submit', e => {
+          e.preventDefault();
+          const select = dxCard.querySelector('#provisional-dx-select');
+          const reason = dxCard.querySelector('#dx-justification-input').value.trim();
+          if (!select.value) {
+            showToast('⚠️ Select a provisional diagnosis from the list first', true);
+            return;
+          }
+          simState.provisionalDiagnosis = select.value;
+          simState.provisionalDiagnosisLabel = select.options[select.selectedIndex].text;
+          simState.dxJustification = reason;
+          addLog(`<strong>Provisional Diagnosis Recorded:</strong> ${simState.provisionalDiagnosisLabel}${reason ? ` — <em>"${reason}"</em>` : ''}`, 'good');
+          showToast('✓ Provisional Diagnosis Documented');
+          renderActions('diagnosis');
+        });
+        return;
+      }
+
+      if (tabName === 'handoff') {
+        const v = simState.vitals;
+        const map = Math.round((v.sbp + 2 * v.dbp) / 3);
+        const isHemodynamicallyStable = map >= 65 && v.spo2 >= 94;
+
+        const handoffCard = document.createElement('div');
+        handoffCard.className = 'clerking-input-card';
+        handoffCard.style.flex = '1';
+        handoffCard.innerHTML = `
+          <div class="clerking-input-top">
+            <span class="dialogue-speaker">SBAR ESCALATION &amp; PATIENT HAND-OFF</span>
+            <span class="action-tag" style="color:${isHemodynamicallyStable ? '#34d399' : '#fbbf24'};">
+              ${isHemodynamicallyStable ? '● TARGETS MET (MAP ≥65, SpO2 ≥94%)' : '● UNSTABLE VITAL SIGNS'}
+            </span>
+          </div>
+          <form class="clerking-form" id="handoff-form" style="gap:8px;">
+            <select id="handoff-dest-select" class="clerking-input" style="flex:0.95;min-width:180px;">
+              <option value="HDU" ${simState.handoffDestination === 'HDU' ? 'selected' : ''}>To: High Dependency Unit (HDU)</option>
+              <option value="ICU" ${simState.handoffDestination === 'ICU' ? 'selected' : ''}>To: Intensive Care Unit (ICU)</option>
+              <option value="Medical Ward" ${simState.handoffDestination === 'Medical Ward' ? 'selected' : ''}>To: General Acute Medical Ward</option>
+              <option value="Discharge" ${simState.handoffDestination === 'Discharge' ? 'selected' : ''}>Discharge Home (Oral Abx)</option>
+            </select>
+            <input
+              type="text"
+              id="handoff-sbar-input"
+              class="clerking-input"
+              style="flex:1.2;"
+              value="${simState.handoffNotes.replace(/"/g, '&quot;')}"
+              placeholder="SBAR summary (resuscitation performed, response, monitoring plan)..."
+              autocomplete="off"
+            />
+            <button type="submit" class="clerking-send-btn" style="background:#10b981;color:#052e16;">Hand Off</button>
+          </form>
+        `;
+        container.appendChild(handoffCard);
+
+        const summaryCard = document.createElement('div');
+        summaryCard.className = 'dialogue-card';
+        summaryCard.innerHTML = `
+          <div class="dialogue-speaker">PRE-HANDOFF CHECKLIST</div>
+          <div class="dialogue-text">
+            • <strong>Diagnosis:</strong> ${simState.provisionalDiagnosisLabel || '<span style="color:#fca5a5;">Not recorded yet</span>'}<br/>
+            • <strong>Current Telemetry:</strong> MAP ${map} mmHg • SpO2 ${Math.round(v.spo2)}% • HR ${Math.round(v.hr)} bpm
+          </div>
+        `;
+        container.appendChild(summaryCard);
+
+        handoffCard.querySelector('#handoff-form').addEventListener('submit', e => {
+          e.preventDefault();
+          if (simState.ended) return;
+          if (!simState.provisionalDiagnosis) {
+            showToast('⚠️ Record a Provisional Diagnosis before handing off!', true);
+            switchTab('diagnosis');
+            return;
+          }
+
+          simState.handoffDestination = handoffCard.querySelector('#handoff-dest-select').value;
+          simState.handoffNotes = handoffCard.querySelector('#handoff-sbar-input').value.trim();
+          simState.ended = true;
+
+          addLog(
+            `<strong>📋 SBAR HAND-OFF COMPLETED TO ${simState.handoffDestination.toUpperCase()}:</strong> Working Dx: ${simState.provisionalDiagnosisLabel} (MAP ${map} mmHg, SpO2 ${Math.round(v.spo2)}%).`,
+            'good'
+          );
+          openProtocolRevealModal(`HAND-OFF COMPLETED — ${simState.handoffDestination.toUpperCase()}`, isHemodynamicallyStable, true);
+        });
+        return;
+      }  
       const list = DATA.clinicalActions[tabName] || [];
       list.forEach(act => {
         const isProcedure = tabName === 'procedures';
@@ -225,7 +383,23 @@
       });
     }
   
+    function getActiveInterventionsList() {
+      const iv = simState.interventions;
+      const list = [];
+      if (iv.o2Given) list.push('15L Non-Rebreather Oxygen');
+      if (iv.ivAccess) list.push('2x Large-Bore IV Cannulae');
+      if (iv.bloodCultures) list.push('Blood Cultures Drawn');
+      if (iv.abxGiven) list.push('Broad-Spectrum IV Antibiotics');
+      if (iv.fluidBoluses > 0) list.push(`${iv.fluidBoluses}x 500mL IV Crystalloid Bolus`);
+      if (iv.lactateChecked) list.push('VBG / Lactate Measured');
+      if (iv.catheterized) list.push('Foley Catheter Inserted');
+      if (iv.norepiRunning) list.push('IV Noradrenaline Infusion');
+      if (iv.paracetamolGiven) list.push('IV Paracetamol 1g');
+      return list;
+    }
+  
     async function askBedsideQuestion(questionText) {
+      startSimulationClock();
       const c = DATA.cases[currentCaseKey];
       const target = simState.clerkingTarget || 'Relative';
       simState.isAskingQuestion = true;
@@ -237,20 +411,25 @@
   
       simState.chatHistory.push({ role: 'doctor', text: questionText });
   
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 12000);
+  
       try {
         const res = await fetch('/api/clerk', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
+          signal: controller.signal,
           body: JSON.stringify({
             question: questionText,
             speakerTarget: target,
             caseFactSheet: c.aiFactSheet,
             currentVitals: simState.vitals,
-            completedInterventions: Array.from(simState.completedInterventions || []),
+            completedInterventions: getActiveInterventionsList(),
             chatHistory: simState.chatHistory
           })
         });
   
+        clearTimeout(timer);
         if (!res.ok) throw new Error('API unavailable');
         const data = await res.json();
   
@@ -259,6 +438,7 @@
         simState.chatHistory.push({ role: 'patient', text: data.reply });
         addLog(`<strong>${data.speaker}:</strong> "${data.reply}"`, 'good');
       } catch (err) {
+        clearTimeout(timer);
         const fallbackReply = generateLocalFallbackReply(questionText, target, c.aiFactSheet);
         simState.lastDialogueSpeaker = `${target.toUpperCase()} (OFFLINE MODE)`;
         simState.lastDialogueReply = `"${fallbackReply}"`;
@@ -267,23 +447,6 @@
         simState.isAskingQuestion = false;
         renderActions('clerking');
       }
-
-      const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 8000);
-
-    const res = await fetch('/api/clerk', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      signal: controller.signal,
-      body: JSON.stringify({
-        question: questionText,
-        speakerTarget: target,
-        caseFactSheet: c.aiFactSheet,
-        currentVitals: simState.vitals,
-        chatHistory: simState.chatHistory
-      })
-    });
-    clearTimeout(timer);
     }
   
     function generateLocalFallbackReply(q, target, fact) {
@@ -306,6 +469,7 @@
     // Execute Clinical Interventions
     function executeClinicalAction(act) {
       if (simState.ended) return;
+      startSimulationClock();
       const c = DATA.cases[currentCaseKey];
       const v = simState.vitals;
       const iv = simState.interventions;
@@ -533,7 +697,7 @@
   
     // Physiology Engine (10-Min Resus Window + 40% Deterioration Warning)
     function stepPhysiology(dt) {
-      if (simState.ended) return;
+      if (!simState.started || simState.ended) return;
       simState.elapsedSec = Math.min(MAX_SIM_SECONDS, simState.elapsedSec + dt * simState.speed);
   
       // Dispatch pending laboratory results
@@ -601,23 +765,21 @@
         showToast('⚠️ WARNING: Patient condition deteriorating rapidly (-40%)!', true);
       }
   
-      // 2. Check Early Stabilization Victory before the 10-minute mark
-      const bundleCount = Object.values(simState.sepsisSix).filter(Boolean).length;
-      if (bundleCount === 6 && map >= 65 && v.spo2 >= 94) {
-        simState.ended = true;
+      // 2. Notify gently when stabilization targets are met (no auto-popup—clinician initiates SBAR Hand-Off)
+      if (!simState.stabilizationNotified && map >= 65 && v.spo2 >= 94) {
+        simState.stabilizationNotified = true;
         addLog(
-          `<strong>🎉 PATIENT STABILIZED AT T+${formatTime(simState.elapsedSec)}:</strong> Hemodynamic targets achieved (MAP ≥ 65 mmHg, SpO2 ≥ 94%) prior to the 10-minute mark!`,
+          `<strong>✓ HEMODYNAMIC TARGETS ACHIEVED AT T+${formatTime(simState.elapsedSec)}:</strong> MAP ≥ 65 mmHg and SpO2 ≥ 94%. Complete your Provisional Diagnosis and initiate SBAR Hand-Off when ready.`,
           'good'
         );
-        openProtocolRevealModal('CONGRATULATIONS — PATIENT STABILIZED!', true);
-        return;
+        showToast('✓ Patient Stabilized — Ready for Diagnosis & SBAR Hand-Off');
       }
   
       // 3. Check 10-Minute Mark Expiry
       if (simState.elapsedSec >= MAX_SIM_SECONDS) {
         simState.ended = true;
         addLog('<strong>⏱️ 10-MINUTE RESUSCITATION WINDOW ELAPSED:</strong> Case concluded for senior consultant review.', 'warn');
-        openProtocolRevealModal('10-MINUTE MARK REACHED — CASE REVIEW & PROTOCOL', false);
+        openProtocolRevealModal('10-MINUTE MARK REACHED — CASE REVIEW & PROTOCOL', false, false);
       }
     }
   
@@ -672,7 +834,7 @@
     }
   
     // Reveal Diagnosis & Sepsis Six Protocol Pop-Up
-    function openProtocolRevealModal(headline = 'CASE DEBRIEF & PROTOCOL REVEAL', isStabilized = false) {
+    function openProtocolRevealModal(headline = 'CASE DEBRIEF & PROTOCOL REVEAL', isStabilized = false, fromHandoff = false) {
       const modal = document.getElementById('modal-backdrop');
       const c = DATA.cases[currentCaseKey];
       const v = simState.vitals;
@@ -682,7 +844,7 @@
   
       const badgeEl = document.getElementById('modal-badge');
       badgeEl.textContent = isStabilized
-        ? 'RESUSCITATION SUCCESSFUL • PATIENT STABILIZED'
+        ? 'HAND-OFF SUCCESSFUL • PATIENT STABILIZED'
         : 'CASE DEBRIEF & MANAGEMENT PROTOCOL';
       badgeEl.style.color = isStabilized ? '#10b981' : '#38bdf8';
   
@@ -700,9 +862,24 @@
         protoList.appendChild(div);
       });
   
-      let feedback = isStabilized
-        ? `Outstanding work, Doctor! You stabilized the patient in ${formatTime(simState.elapsedSec)} before the 10-minute window expired. `
-        : `The 10-minute acute window concluded. This patient presented with ${c.diagnosisTitle.replace('DIAGNOSIS: ', '')}, requiring immediate execution of the Sepsis Six bundle. `;
+      let feedback = '';
+      if (fromHandoff) {
+        const expectedDx = c.correctDxId || (currentCaseKey === 'female' ? 'urosepsis' : 'cap_sepsis');
+        const septicList = ['urosepsis', 'cap_sepsis', 'biliary_sepsis', 'meningococcemia', 'abdominal_sepsis', 'cellulitis_sepsis'];
+        const dxComment = simState.provisionalDiagnosis === expectedDx
+          ? 'Exact working diagnosis matched!'
+          : septicList.includes(simState.provisionalDiagnosis)
+            ? 'Correctly identified Septic Shock, though the primary anatomical focus differed from the final diagnosis.'
+            : 'Working diagnosis missed the underlying septic shock etiology.';
+  
+        const destComment = (simState.handoffDestination === 'HDU' || simState.handoffDestination === 'ICU')
+          ? `Appropriate critical care escalation to ${simState.handoffDestination}.`
+          : `Disposition note: Septic shock requires HDU/ICU-level monitoring rather than ${simState.handoffDestination}.`;
+  
+        feedback = `You handed off the patient at ${formatTime(simState.elapsedSec)} (${isStabilized ? 'hemodynamically stabilized' : 'still unstable—ensure MAP ≥ 65 & SpO2 ≥ 94% before transfer'}). Your Dx: ${simState.provisionalDiagnosisLabel} — ${dxComment} ${destComment} `;
+      } else {
+        feedback = `The 10-minute acute window concluded. This patient presented with ${c.diagnosisTitle.replace('DIAGNOSIS: ', '')}, requiring immediate execution of the Sepsis Six bundle. `;
+      }
   
       if (iv.abxBeforeCultures) {
         feedback += 'Microbiology pearl: Broad-spectrum antibiotics were given BEFORE blood cultures were drawn—always draw 2 sets of cultures prior to antimicrobials to avoid sterilizing the sample. ';
@@ -721,8 +898,8 @@
           <div class="metric-tile-val" style="color:${map >= 65 ? '#10b981' : '#f43f5e'}">${map} mmHg</div>
         </div>
         <div class="metric-tile">
-          <div class="metric-tile-label">ELAPSED TIME</div>
-          <div class="metric-tile-val">${formatTime(simState.elapsedSec)}</div>
+          <div class="metric-tile-label">HAND-OFF / TIME</div>
+          <div class="metric-tile-val">${fromHandoff ? simState.handoffDestination : formatTime(simState.elapsedSec)}</div>
         </div>
       `;
       modal.classList.add('open');
@@ -737,15 +914,21 @@
       document.getElementById('btn-case-female').classList.toggle('active', caseKey === 'female');
       document.getElementById('btn-case-male').classList.toggle('active', caseKey === 'male');
   
-      // Reset simulation clock, deterioration flag, and AI clerking state
+      // Reset simulation clock, flags, diagnosis/handoff, and AI clerking state
       simState.elapsedSec = 0;
-      simState.ended = false;
+      simState.started = false;
       simState.deteriorationWarned = false;
+      simState.stabilizationNotified = false;
       simState.clerkingTarget = 'Relative';
       simState.chatHistory = [];
       simState.isAskingQuestion = false;
       simState.lastDialogueSpeaker = null;
       simState.lastDialogueReply = null;
+      simState.provisionalDiagnosis = '';
+      simState.provisionalDiagnosisLabel = '';
+      simState.dxJustification = '';
+      simState.handoffDestination = 'HDU';
+      simState.handoffNotes = '';
       simState.pendingLabs = [];
   
       simState.baselineVitals = { ...c.baselineVitals };
@@ -773,7 +956,7 @@
   
       document.getElementById('clinical-log').innerHTML = '';
       addLog(`<strong>Triage Handover:</strong> ${c.name} admitted to Resus Bay 1. ${c.presentingComplaint}`, 'crit');
-      addLog('<strong>Clinical Objective:</strong> Stabilize the patient within 10 minutes by clerking, performing an A–E exam, and executing definitive resuscitation.', 'info');
+      addLog('<strong>Clinical Objective:</strong> Stabilize the patient within 10 minutes, document a Provisional Diagnosis, and complete SBAR Hand-Off.', 'info');
   
       renderActions(activeTab);
       updateMonitorHUD();
@@ -803,7 +986,7 @@
   
     document.getElementById('btn-open-modal').addEventListener('click', () => {
       simState.ended = true;
-      openProtocolRevealModal('CASE ENDED — DIAGNOSIS & PROTOCOL REVEAL', false);
+      openProtocolRevealModal('CASE ENDED — DIAGNOSIS & PROTOCOL REVEAL', false, false);
     });
     document.getElementById('btn-close-modal').addEventListener('click', () => {
       document.getElementById('modal-backdrop').classList.remove('open');
@@ -826,6 +1009,25 @@
         () => showToast('⚠️ Could not parse .GLB file')
       );
     });
+
+    // Welcome & Department Lobby Navigation
+const welcomeScreen = document.getElementById('welcome-screen');
+const deptScreen = document.getElementById('dept-screen');
+
+document.getElementById('btn-enter-hub')?.addEventListener('click', () => {
+  welcomeScreen?.classList.remove('active');
+  deptScreen?.classList.add('active');
+});
+
+document.getElementById('btn-back-welcome')?.addEventListener('click', () => {
+  deptScreen?.classList.remove('active');
+  welcomeScreen?.classList.add('active');
+});
+
+document.getElementById('btn-select-ae')?.addEventListener('click', () => {
+  deptScreen?.classList.remove('active');
+  loadCase(currentCaseKey);
+});
   
     // Main Animation & Physiology Loop
     const clock = new THREE.Clock();
