@@ -4,7 +4,15 @@ module.exports = async function handler(req, res) {
     return res.status(405).json({ error: 'Method not allowed' });
   }
 
-  const { question, speakerTarget, caseFactSheet, currentVitals, chatHistory } = req.body || {};
+  const {
+    question,
+    speakerTarget,
+    caseFactSheet,
+    currentVitals,
+    completedInterventions,
+    chatHistory
+  } = req.body || {};
+
   if (!question || !caseFactSheet) {
     return res.status(400).json({ error: 'Missing question or case data' });
   }
@@ -15,6 +23,23 @@ module.exports = async function handler(req, res) {
   }
 
   const gcs = currentVitals?.gcs ?? 14;
+  const hr = Math.round(currentVitals?.hr ?? 126);
+  const spo2 = Math.round(currentVitals?.spo2 ?? 89);
+  const sbp = Math.round(currentVitals?.sbp ?? 79);
+  const dbp = Math.round(currentVitals?.dbp ?? 44);
+  const map = currentVitals?.map ? Math.round(currentVitals.map) : Math.round((sbp + 2 * dbp) / 3);
+
+  // Determine dynamic clinical state from live vitals
+  const isStabilized = spo2 >= 94 && map >= 65 && hr < 110 && gcs >= 14;
+  const isImproving = !isStabilized && (spo2 >= 92 || map >= 60);
+
+  let clinicalStateNote = 'CRITICAL / UNSTABLE: Patient is still actively distressed, breathless, dizzy, or confused.';
+  if (isStabilized) {
+    clinicalStateNote = 'STABILIZED / RECOVERING: Emergency resuscitation has worked. Breathing is much easier, dizziness and shivering have settled, and the patient/relative feels noticeably better, relieved, and grateful (though still tired). Do NOT act critically ill anymore.';
+  } else if (isImproving) {
+    clinicalStateNote = 'PARTIALLY IMPROVING: Initial treatment is starting to help—breathing and dizziness are easing slightly, though still weak and unwell.';
+  }
+
   const isRelative = speakerTarget === 'Relative' || gcs <= 12;
   const resolvedSpeaker = isRelative
     ? (caseFactSheet.accompanyingRelative || 'Relative')
@@ -24,15 +49,21 @@ module.exports = async function handler(req, res) {
     .map(([k, v]) => `${k}: ${Array.isArray(v) ? v.join(', ') : v}`)
     .join(' | ');
 
+  const treatmentsText = Array.isArray(completedInterventions) && completedInterventions.length > 0
+    ? completedInterventions.join(', ')
+    : 'None yet';
+
   const systemPrompt = `You are roleplaying in an A&E clinical simulation as ${resolvedSpeaker}.
-Patient GCS: ${gcs}/15, HR: ${Math.round(currentVitals?.hr ?? 126)}, SpO2: ${Math.round(currentVitals?.spo2 ?? 89)}%.
-Case Facts: ${compactFacts}
+CURRENT CLINICAL STATUS: ${clinicalStateNote}
+Live Vitals: GCS ${gcs}/15, HR ${hr} bpm, BP ${sbp}/${dbp} (MAP ${map}), SpO2 ${spo2}%.
+Treatments Given So Far: ${treatmentsText}.
+Initial Arrival Facts: ${compactFacts}
 
 Rules:
-- Reply ONLY with spoken dialogue in character (1 to 2 natural sentences). Do NOT output JSON, brackets, or speaker labels.
-- ${isRelative ? 'Speak clearly and anxiously as the accompanying family member.' : 'Speak in short, distressed, breathy lay phrases.'}
-- NEVER mention medical diagnoses (no "sepsis", "shock", "pneumonia", "pyelonephritis"). Use everyday lay descriptions only.
-- Deny any symptom or history not listed in Case Facts naturally in character.`;
+- Match your tone and physical state strictly to CURRENT CLINICAL STATUS (if STABILIZED, say you feel much better/relieved and breathing easier, while still remembering what happened earlier).
+- Reply ONLY with spoken dialogue in character (1 to 2 natural sentences). Do NOT output JSON, brackets, or labels.
+- ${isRelative ? 'Speak as the accompanying family member.' : 'Speak as the patient.'}
+- NEVER mention medical diagnoses (no "sepsis", "shock", "pneumonia", "pyelonephritis"). Use everyday lay descriptions only.`;
 
   const messages = [
     { role: 'system', content: systemPrompt },
@@ -84,7 +115,7 @@ Rules:
 
     return res.status(200).json({
       speaker: resolvedSpeaker,
-      reply: rawText || 'Please help her, doctor...'
+      reply: rawText || (isStabilized ? 'Much better now, thank you doctor.' : 'Please help, doctor...')
     });
   } catch (err) {
     clearTimeout(timeoutId);

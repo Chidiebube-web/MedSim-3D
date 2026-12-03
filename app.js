@@ -246,6 +246,7 @@
             speakerTarget: target,
             caseFactSheet: c.aiFactSheet,
             currentVitals: simState.vitals,
+            completedInterventions: Array.from(simState.completedInterventions || []),
             chatHistory: simState.chatHistory
           })
         });
