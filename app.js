@@ -5,6 +5,7 @@
     let activeTab = 'clerking';
   
     const simState = {
+      started: false,
       elapsedSec: 0,
       speed: 1,
       ended: false,
@@ -20,6 +21,7 @@
       dxJustification: '',
       handoffDestination: 'HDU',
       handoffNotes: '',
+      activeDrugCategory: '',
       pendingLabs: [],
       baselineVitals: {},
       vitals: {},
@@ -33,7 +35,10 @@
         lactateChecked: false,
         catheterized: false,
         norepiRunning: false,
-        paracetamolGiven: false
+        vasopressinRunning: false,
+        hydrocortisoneGiven: false,
+        paracetamolGiven: false,
+        adverseDrugEvents: 0
       },
       completedActions: new Set(),
       sepsisSix: {
@@ -43,9 +48,7 @@
         fluids: false,
         lac: false,
         uo: false
-      },
-      started: false,
-      elapsedSec: 0,
+      }
     };
   
     // Initialize 3D Scene
@@ -118,7 +121,7 @@
       div.innerHTML = `<div class="log-time">[T+${formatTime(simState.elapsedSec)}]</div><div>${text}</div>`;
       feed.prepend(div);
     }
-
+  
     function startSimulationClock() {
       if (simState.started || simState.ended) return;
       simState.started = true;
@@ -260,7 +263,7 @@
           </form>
         `;
         container.appendChild(dxCard);
-
+  
         const infoCard = document.createElement('div');
         infoCard.className = 'dialogue-card';
         infoCard.innerHTML = `
@@ -272,7 +275,7 @@
           }</div>
         `;
         container.appendChild(infoCard);
-
+  
         dxCard.querySelector('#dx-form').addEventListener('submit', e => {
           e.preventDefault();
           const select = dxCard.querySelector('#provisional-dx-select');
@@ -290,12 +293,12 @@
         });
         return;
       }
-
+  
       if (tabName === 'handoff') {
         const v = simState.vitals;
         const map = Math.round((v.sbp + 2 * v.dbp) / 3);
         const isHemodynamicallyStable = map >= 65 && v.spo2 >= 94;
-
+  
         const handoffCard = document.createElement('div');
         handoffCard.className = 'clerking-input-card';
         handoffCard.style.flex = '1';
@@ -326,7 +329,7 @@
           </form>
         `;
         container.appendChild(handoffCard);
-
+  
         const summaryCard = document.createElement('div');
         summaryCard.className = 'dialogue-card';
         summaryCard.innerHTML = `
@@ -337,7 +340,7 @@
           </div>
         `;
         container.appendChild(summaryCard);
-
+  
         handoffCard.querySelector('#handoff-form').addEventListener('submit', e => {
           e.preventDefault();
           if (simState.ended) return;
@@ -346,11 +349,11 @@
             switchTab('diagnosis');
             return;
           }
-
+  
           simState.handoffDestination = handoffCard.querySelector('#handoff-dest-select').value;
           simState.handoffNotes = handoffCard.querySelector('#handoff-sbar-input').value.trim();
           simState.ended = true;
-
+  
           addLog(
             `<strong>📋 SBAR HAND-OFF COMPLETED TO ${simState.handoffDestination.toUpperCase()}:</strong> Working Dx: ${simState.provisionalDiagnosisLabel} (MAP ${map} mmHg, SpO2 ${Math.round(v.spo2)}%).`,
             'good'
@@ -358,25 +361,56 @@
           openProtocolRevealModal(`HAND-OFF COMPLETED — ${simState.handoffDestination.toUpperCase()}`, isHemodynamicallyStable, true);
         });
         return;
-      }  
+      }
+  
       const list = DATA.clinicalActions[tabName] || [];
+      let lastCategory = null;
+  
       list.forEach(act => {
+        if (act.category && act.category !== lastCategory) {
+          lastCategory = act.category;
+          const catHeader = document.createElement('div');
+          catHeader.className = 'drug-category-divider';
+          catHeader.textContent = act.category;
+          container.appendChild(catHeader);
+        }
+  
         const isProcedure = tabName === 'procedures';
+        const isToggleInfusion = act.id === 'drug_norepi' || act.id === 'drug_vasopressin';
         const isActiveProc =
           (act.id === 'proc_o2' && simState.interventions.o2Given) ||
           (act.id === 'proc_iv' && simState.interventions.ivAccess) ||
           (act.id === 'proc_foley' && simState.interventions.catheterized);
+        const isActiveInfusion =
+          (act.id === 'drug_norepi' && simState.interventions.norepiRunning) ||
+          (act.id === 'drug_vasopressin' && simState.interventions.vasopressinRunning);
   
-        const done = isProcedure ? isActiveProc : simState.completedActions.has(act.id);
+        const done = isProcedure
+          ? isActiveProc
+          : isToggleInfusion
+            ? isActiveInfusion
+            : simState.completedActions.has(act.id);
   
         const btn = document.createElement('button');
         btn.className = `action-btn ${done ? 'completed' : ''}`;
         btn.innerHTML = `
           <div class="action-title">
             <span>${done ? '✓ ' : ''}${act.title}</span>
-            <span class="action-tag">${done && isProcedure ? 'ACTIVE • REMOVE' : act.tag}</span>
+            <span class="action-tag">${
+              done && isProcedure
+                ? 'ACTIVE • REMOVE'
+                : done && isToggleInfusion
+                  ? 'INFUSING • PAUSE'
+                  : act.tag
+            }</span>
           </div>
-          <div class="action-sub">${done && isProcedure ? 'Click again to withdraw / remove device' : act.sub}</div>
+          <div class="action-sub">${
+            done && isProcedure
+              ? 'Click again to withdraw / remove device'
+              : done && isToggleInfusion
+                ? 'Click again to pause vasopressor infusion'
+                : act.sub
+          }</div>
         `;
         btn.addEventListener('click', () => executeClinicalAction(act));
         container.appendChild(btn);
@@ -390,10 +424,12 @@
       if (iv.ivAccess) list.push('2x Large-Bore IV Cannulae');
       if (iv.bloodCultures) list.push('Blood Cultures Drawn');
       if (iv.abxGiven) list.push('Broad-Spectrum IV Antibiotics');
-      if (iv.fluidBoluses > 0) list.push(`${iv.fluidBoluses}x 500mL IV Crystalloid Bolus`);
+      if (iv.fluidBoluses > 0) list.push(`${iv.fluidBoluses}x IV Fluid Bolus`);
       if (iv.lactateChecked) list.push('VBG / Lactate Measured');
       if (iv.catheterized) list.push('Foley Catheter Inserted');
       if (iv.norepiRunning) list.push('IV Noradrenaline Infusion');
+      if (iv.vasopressinRunning) list.push('IV Vasopressin Infusion');
+      if (iv.hydrocortisoneGiven) list.push('IV Hydrocortisone 50mg');
       if (iv.paracetamolGiven) list.push('IV Paracetamol 1g');
       return list;
     }
@@ -532,6 +568,7 @@
           if (iv.ivAccess) {
             iv.ivAccess = false;
             iv.norepiRunning = false;
+            iv.vasopressinRunning = false;
             simState.completedActions.delete(act.id);
             if (scene3D.patientMeshes.ivCannulaGroup) scene3D.patientMeshes.ivCannulaGroup.visible = false;
             if (scene3D.patientMeshes.ivBagSaline) scene3D.patientMeshes.ivBagSaline.visible = false;
@@ -565,7 +602,7 @@
           }
           break;
   
-        // --- IV FLUIDS & MEDICATIONS ---
+        // --- IV FLUIDS (CRYSTALLOIDS & COLLOIDS) ---
         case 'drug_saline':
         case 'drug_rl':
           if (!iv.ivAccess) {
@@ -581,12 +618,37 @@
           v.dbp = Math.min(76, v.dbp + 5);
           v.hr = Math.max(82, v.hr - 6);
           v.uo = Math.min(55, v.uo + 10);
-          addLog(`<strong>IV Fluid Resuscitation:</strong> 500mL crystalloid stat bolus (#${iv.fluidBoluses}) infused.`, 'good');
+          addLog(`<strong>IV Fluid Resuscitation:</strong> 500mL ${act.title} bolus (#${iv.fluidBoluses}) infused.`, 'good');
           showToast(`✓ 500mL Crystalloid Bolus #${iv.fluidBoluses} Infusing`);
           break;
   
+        case 'drug_d5w':
+          if (!iv.ivAccess) { showToast('⚠️ Insert IV Cannula first!', true); return; }
+          simState.completedActions.add(act.id);
+          v.sbp = Math.min(118, v.sbp + 2);
+          v.dbp = Math.min(76, v.dbp + 1);
+          addLog('<strong>Suboptimal Fluid Choice:</strong> 5% Dextrose rapidly distributes into intracellular water—minimal intravascular BP expansion in shock. Use balanced crystalloids.', 'warn');
+          showToast('⚠️ D5W gives minimal intravascular volume support', true);
+          break;
+  
+        case 'drug_albumin':
+          if (!iv.ivAccess) { showToast('⚠️ Insert IV Cannula first!', true); return; }
+          iv.fluidBoluses++;
+          simState.sepsisSix.fluids = true;
+          simState.completedActions.add(act.id);
+          if (scene3D.patientMeshes.ivBagSaline) scene3D.patientMeshes.ivBagSaline.visible = true;
+          v.sbp = Math.min(120, v.sbp + 10);
+          v.dbp = Math.min(78, v.dbp + 6);
+          v.hr = Math.max(82, v.hr - 6);
+          v.uo = Math.min(55, v.uo + 9);
+          addLog('<strong>Colloid Resuscitation:</strong> 250mL 5% Human Albumin infused—oncotic pressure expanded.', 'good');
+          showToast('✓ 5% Albumin Infused');
+          break;
+  
+        // --- ANTIBIOTICS ---
         case 'drug_ceft':
         case 'drug_pip':
+        case 'drug_meropenem':
           if (!iv.ivAccess) {
             addLog('<strong>Action Blocked:</strong> Secure IV cannula before administering IV medications!', 'crit');
             showToast('⚠️ Insert IV Cannula first!', true);
@@ -601,29 +663,142 @@
             iv.abxBeforeCultures = true;
           }
           addLog(`<strong>Antimicrobial Therapy:</strong> ${act.title} commenced intravenously.`, 'good');
-          showToast('✓ Broad-Spectrum IV Antibiotics Infusing');
+          showToast(`✓ ${act.title} Infusing`);
           break;
   
-        case 'drug_para':
-          if (!iv.ivAccess) { showToast('⚠️ Insert IV Cannula first!', true); return; }
-          iv.paracetamolGiven = true;
+        case 'drug_metro':
+        case 'drug_amox_oral':
+          if (!iv.ivAccess && act.id === 'drug_metro') { showToast('⚠️ Insert IV Cannula first!', true); return; }
           simState.completedActions.add(act.id);
-          addLog('<strong>Medication:</strong> IV Paracetamol 1g infused.', 'info');
-          showToast('✓ IV Paracetamol 1g Infused');
+          if (!iv.bloodCultures) iv.abxBeforeCultures = true;
+          addLog(`<strong>Inadequate Spectrum Warning:</strong> ${act.title} does NOT adequately cover severe Gram-negative urosepsis/CAP bacteraemia—shock continues progressing unless broad-spectrum IV therapy is given!`, 'crit');
+          showToast('⚠️ Inadequate antimicrobial spectrum for septic shock!', true);
           break;
   
+        // --- VASOPRESSORS & INOTROPES ---
         case 'drug_norepi':
           if (!iv.ivAccess) { showToast('⚠️ Insert IV Cannula first!', true); return; }
           iv.norepiRunning = !iv.norepiRunning;
           if (iv.norepiRunning) {
             simState.completedActions.add(act.id);
-            addLog('<strong>Vasopressor:</strong> IV Noradrenaline infusion commenced.', 'good');
+            addLog('<strong>Vasopressor:</strong> IV Noradrenaline infusion commenced (α1 vasoconstriction raising SVR & MAP).', 'good');
             showToast('✓ IV Noradrenaline Infusion Running');
           } else {
             simState.completedActions.delete(act.id);
             addLog('<strong>Vasopressor Stopped:</strong> IV Noradrenaline infusion paused.', 'warn');
             showToast('IV Noradrenaline Paused');
           }
+          break;
+  
+        case 'drug_vasopressin':
+          if (!iv.ivAccess) { showToast('⚠️ Insert IV Cannula first!', true); return; }
+          iv.vasopressinRunning = !iv.vasopressinRunning;
+          if (iv.vasopressinRunning) {
+            simState.completedActions.add(act.id);
+            v.sbp = Math.min(122, v.sbp + 7);
+            v.dbp = Math.min(78, v.dbp + 5);
+            addLog('<strong>Adjunct Vasopressor:</strong> IV Vasopressin (0.03 units/min) commenced to support vascular tone.', 'good');
+            showToast('✓ Vasopressin Infusion Running');
+          } else {
+            simState.completedActions.delete(act.id);
+            addLog('<strong>Vasopressin Stopped:</strong> IV Vasopressin infusion paused.', 'warn');
+            showToast('IV Vasopressin Paused');
+          }
+          break;
+  
+        case 'drug_dobutamine':
+          if (!iv.ivAccess) { showToast('⚠️ Insert IV Cannula first!', true); return; }
+          simState.completedActions.add(act.id);
+          if (iv.fluidBoluses < 1) {
+            iv.adverseDrugEvents++;
+            v.sbp = Math.max(46, v.sbp - 11);
+            v.dbp = Math.max(26, v.dbp - 7);
+            v.hr = Math.min(168, v.hr + 14);
+            addLog('<strong>⚠️ DOBUTAMINE HYPOTENSION:</strong> β2-mediated peripheral vasodilation in an under-filled patient dropped BP and worsened tachycardia!', 'crit');
+            showToast('⚠️ Dobutamine dropped BP (patient hypovolemic)!', true);
+          } else {
+            v.hr = Math.min(155, v.hr + 8);
+            v.uo = Math.min(58, v.uo + 6);
+            addLog('<strong>Inotrope Support:</strong> Dobutamine augmenting cardiac output following volume loading.', 'info');
+            showToast('✓ Dobutamine Infusing');
+          }
+          break;
+  
+        // --- ANALGESICS & ANTIPYRETICS ---
+        case 'drug_para':
+          if (!iv.ivAccess) { showToast('⚠️ Insert IV Cannula first!', true); return; }
+          iv.paracetamolGiven = true;
+          simState.completedActions.add(act.id);
+          addLog('<strong>Antipyretic:</strong> IV Paracetamol 1g infused—gradually lowering core temperature.', 'info');
+          showToast('✓ IV Paracetamol 1g Infused');
+          break;
+  
+        case 'drug_morphine':
+          if (!iv.ivAccess) { showToast('⚠️ Insert IV Cannula first!', true); return; }
+          simState.completedActions.add(act.id);
+          iv.adverseDrugEvents++;
+          v.sbp = Math.max(44, v.sbp - 12);
+          v.dbp = Math.max(24, v.dbp - 8);
+          v.rr = Math.max(10, v.rr - 6);
+          v.spo2 = Math.max(72, v.spo2 - 4);
+          addLog('<strong>⚠️ IATROGENIC HYPOTENSION (IV Morphine):</strong> Venodilation and respiratory depression caused BP to drop and SpO2 to fall!', 'crit');
+          showToast('⚠️ Morphine caused hypotension & respiratory depression!', true);
+          break;
+  
+        case 'drug_diclofenac':
+          if (!iv.ivAccess) { showToast('⚠️ Insert IV Cannula first!', true); return; }
+          simState.completedActions.add(act.id);
+          iv.adverseDrugEvents++;
+          v.uo = Math.max(2, Math.round(v.uo * 0.45));
+          v.lactate = Math.min(11.5, v.lactate + 0.6);
+          addLog('<strong>⚠️ ACUTE KIDNEY INJURY RISK (IV Diclofenac):</strong> Prostaglandin inhibition in septic hypoperfusion constricted afferent arterioles—urine output plummeted!', 'crit');
+          showToast('⚠️ NSAID reduced renal perfusion & urine output!', true);
+          break;
+  
+        // --- HYPOTENSIVE / CONTRAINDICATED IN SHOCK ---
+        case 'drug_furosemide':
+          if (!iv.ivAccess) { showToast('⚠️ Insert IV Cannula first!', true); return; }
+          simState.completedActions.add(act.id);
+          iv.adverseDrugEvents++;
+          v.sbp = Math.max(42, v.sbp - 15);
+          v.dbp = Math.max(22, v.dbp - 10);
+          v.hr = Math.min(168, v.hr + 12);
+          addLog('<strong>🚨 CRITICAL DRUG ERROR (IV Furosemide):</strong> Loop diuretic depleted intravascular preload in distributive shock—severe BP collapse!', 'crit');
+          showToast('🚨 Furosemide depleted preload—BP plummeting!', true);
+          break;
+  
+        case 'drug_gtn':
+          if (!iv.ivAccess) { showToast('⚠️ Insert IV Cannula first!', true); return; }
+          simState.completedActions.add(act.id);
+          iv.adverseDrugEvents++;
+          v.sbp = Math.max(40, v.sbp - 20);
+          v.dbp = Math.max(20, v.dbp - 13);
+          v.hr = Math.min(170, v.hr + 15);
+          v.gcs = Math.max(9, v.gcs - 2);
+          addLog('<strong>🚨 HEMODYNAMIC COLLAPSE (IV Nitroglycerin):</strong> Potent vasodilation in hypotensive septic shock caused profound MAP collapse and cerebral hypoperfusion!', 'crit');
+          showToast('🚨 GTN caused severe hypotensive collapse!', true);
+          break;
+  
+        case 'drug_labetalol':
+          if (!iv.ivAccess) { showToast('⚠️ Insert IV Cannula first!', true); return; }
+          simState.completedActions.add(act.id);
+          iv.adverseDrugEvents++;
+          v.sbp = Math.max(40, v.sbp - 18);
+          v.dbp = Math.max(20, v.dbp - 12);
+          v.hr = Math.max(54, v.hr - 28);
+          addLog('<strong>🚨 CRITICAL DRUG ERROR (IV Labetalol):</strong> α/β-blockade abolished compensatory tachycardia and vascular tone—profound shock!', 'crit');
+          showToast('🚨 Labetalol blunted compensatory HR & crashed BP!', true);
+          break;
+  
+        // --- ENDOCRINE ADJUNCTS ---
+        case 'drug_hydrocortisone':
+          if (!iv.ivAccess) { showToast('⚠️ Insert IV Cannula first!', true); return; }
+          iv.hydrocortisoneGiven = true;
+          simState.completedActions.add(act.id);
+          v.sbp = Math.min(120, v.sbp + 5);
+          v.dbp = Math.min(76, v.dbp + 3);
+          addLog('<strong>Endocrine Adjunct:</strong> IV Hydrocortisone 50mg administered—enhancing α-adrenergic vascular responsiveness.', 'good');
+          showToast('✓ IV Hydrocortisone 50mg Given');
           break;
   
         // --- LABS, CULTURES & BLOOD GAS ---
@@ -688,7 +863,11 @@
           break;
       }
   
-      const activeInfusions = (iv.ivAccess && iv.fluidBoluses > 0 ? 1 : 0) + (iv.ivAccess && iv.abxGiven ? 1 : 0) + (iv.ivAccess && iv.norepiRunning ? 1 : 0);
+      const activeInfusions =
+        (iv.ivAccess && iv.fluidBoluses > 0 ? 1 : 0) +
+        (iv.ivAccess && iv.abxGiven ? 1 : 0) +
+        (iv.ivAccess && iv.norepiRunning ? 1 : 0) +
+        (iv.ivAccess && iv.vasopressinRunning ? 1 : 0);
       document.getElementById('active-infusions-count').textContent = `${activeInfusions} Active Infusion(s)`;
   
       renderActions(activeTab);
@@ -736,7 +915,7 @@
         v.uo = Math.max(2, v.uo - 0.03 * dt * simState.speed);
       }
   
-      if (iv.ivAccess && iv.norepiRunning && iv.fluidBoluses >= 1) {
+      if (iv.ivAccess && (iv.norepiRunning || iv.vasopressinRunning) && iv.fluidBoluses >= 1) {
         v.sbp = Math.min(122, v.sbp + 0.35 * dt * simState.speed);
         v.dbp = Math.min(78, v.dbp + 0.25 * dt * simState.speed);
       }
@@ -887,6 +1066,10 @@
         feedback += 'Strong microbiological stewardship: Blood cultures were drawn prior to IV antibiotic administration. ';
       }
   
+      if (iv.adverseDrugEvents > 0) {
+        feedback += `Pharmacology alert: ${iv.adverseDrugEvents} contraindicated/hypotensive or nephrotoxic agent(s) were administered during shock—avoid vasodilators, diuretics, NSAIDs, and unopposed β-blockers in hypotensive sepsis. `;
+      }
+  
       document.getElementById('modal-desc').textContent = feedback;
       document.getElementById('modal-metrics').innerHTML = `
         <div class="metric-tile">
@@ -915,8 +1098,9 @@
       document.getElementById('btn-case-male').classList.toggle('active', caseKey === 'male');
   
       // Reset simulation clock, flags, diagnosis/handoff, and AI clerking state
-      simState.elapsedSec = 0;
       simState.started = false;
+      simState.elapsedSec = 0;
+      simState.ended = false;
       simState.deteriorationWarned = false;
       simState.stabilizationNotified = false;
       simState.clerkingTarget = 'Relative';
@@ -943,7 +1127,10 @@
         lactateChecked: false,
         catheterized: false,
         norepiRunning: false,
-        paracetamolGiven: false
+        vasopressinRunning: false,
+        hydrocortisoneGiven: false,
+        paracetamolGiven: false,
+        adverseDrugEvents: 0
       };
       simState.completedActions.clear();
       Object.keys(simState.sepsisSix).forEach(k => (simState.sepsisSix[k] = false));
@@ -1009,25 +1196,25 @@
         () => showToast('⚠️ Could not parse .GLB file')
       );
     });
-
+  
     // Welcome & Department Lobby Navigation
-const welcomeScreen = document.getElementById('welcome-screen');
-const deptScreen = document.getElementById('dept-screen');
-
-document.getElementById('btn-enter-hub')?.addEventListener('click', () => {
-  welcomeScreen?.classList.remove('active');
-  deptScreen?.classList.add('active');
-});
-
-document.getElementById('btn-back-welcome')?.addEventListener('click', () => {
-  deptScreen?.classList.remove('active');
-  welcomeScreen?.classList.add('active');
-});
-
-document.getElementById('btn-select-ae')?.addEventListener('click', () => {
-  deptScreen?.classList.remove('active');
-  loadCase(currentCaseKey);
-});
+    const welcomeScreen = document.getElementById('welcome-screen');
+    const deptScreen = document.getElementById('dept-screen');
+  
+    document.getElementById('btn-enter-hub')?.addEventListener('click', () => {
+      welcomeScreen?.classList.remove('active');
+      deptScreen?.classList.add('active');
+    });
+  
+    document.getElementById('btn-back-welcome')?.addEventListener('click', () => {
+      deptScreen?.classList.remove('active');
+      welcomeScreen?.classList.add('active');
+    });
+  
+    document.getElementById('btn-select-ae')?.addEventListener('click', () => {
+      deptScreen?.classList.remove('active');
+      loadCase(currentCaseKey);
+    });
   
     // Main Animation & Physiology Loop
     const clock = new THREE.Clock();

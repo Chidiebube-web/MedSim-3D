@@ -182,13 +182,170 @@ window.MEDSIM_DATA = {
         { id: 'proc_foley', title: 'Insert Foley Catheter + Urometer', sub: 'Strict hourly urine output measurement', tag: 'Output', cam: 'default' }
       ],
       drugs: [
-        { id: 'drug_saline', title: 'IV 0.9% Normal Saline 500mL', sub: 'Rapid crystalloid stat bolus over 15 mins', tag: 'Crystalloid' },
-        { id: 'drug_rl',     title: 'IV Hartmann\'s (Ringer\'s) 500mL', sub: 'Balanced crystalloid bolus over 15 mins', tag: 'Crystalloid' },
-        { id: 'drug_ceft',   title: 'IV Ceftriaxone 2g + Gentamicin', sub: 'Broad-spectrum empirical antimicrobial cover', tag: 'Antibiotic' },
-        { id: 'drug_pip',    title: 'IV Piperacillin-Tazobactam 4.5g', sub: 'Broad-spectrum anti-pseudomonal cover', tag: 'Antibiotic' },
-        { id: 'drug_para',   title: 'IV Paracetamol 1g Infusion', sub: 'Antipyretic infusion for pyrexia', tag: 'Analgesic' },
-        { id: 'drug_norepi', title: 'IV Noradrenaline Infusion', sub: 'Continuous vasopressor titration', tag: 'Vasopressor' }
-      ],
+      // --- 1. IV FLUIDS (CRYSTALLOIDS & COLLOIDS) ---
+      {
+        id: 'drug_saline',
+        category: '💧 IV Fluids (Crystalloids & Colloids)',
+        title: '0.9% Sodium Chloride (Normal Saline)',
+        tag: '500mL STAT',
+        sub: 'Isotonic crystalloid bolus • Expands intravascular volume (+MAP, +UO)',
+        cam: 'arm'
+      },
+      {
+        id: 'drug_rl',
+        category: '💧 IV Fluids (Crystalloids & Colloids)',
+        title: "Hartmann's / Ringer's Lactate",
+        tag: '500mL STAT',
+        sub: 'Balanced isotonic crystalloid • Preferred in sepsis resuscitation',
+        cam: 'arm'
+      },
+      {
+        id: 'drug_d5w',
+        category: '💧 IV Fluids (Crystalloids & Colloids)',
+        title: '5% Dextrose in Water (D5W)',
+        tag: '500mL IV',
+        sub: 'Hypotonic free water • Poor intravascular retention (minimal BP support)',
+        cam: 'arm'
+      },
+      {
+        id: 'drug_albumin',
+        category: '💧 IV Fluids (Crystalloids & Colloids)',
+        title: '5% Human Albumin Solution',
+        tag: '250mL IV',
+        sub: 'Colloid oncotic expander • Second-line volume resuscitation',
+        cam: 'arm'
+      },
+
+      // --- 2. ANTIBIOTICS (ANTIMICROBIALS) ---
+      {
+        id: 'drug_pip',
+        category: '🦠 Antibiotics (Empiric Broad-Spectrum)',
+        title: 'Piperacillin-Tazobactam (Tazocin)',
+        tag: '4.5g IV',
+        sub: 'Anti-pseudomonal penicillin + beta-lactamase inhibitor (Sepsis 1st-line)',
+        cam: 'arm'
+      },
+      {
+        id: 'drug_ceft',
+        category: '🦠 Antibiotics (Empiric Broad-Spectrum)',
+        title: 'Ceftriaxone 2g IV',
+        tag: '2g STAT',
+        sub: '3rd-gen cephalosporin • Broad Gram-negative & Gram-positive cover',
+        cam: 'arm'
+      },
+      {
+        id: 'drug_meropenem',
+        category: '🦠 Antibiotics (Empiric Broad-Spectrum)',
+        title: 'Meropenem 1g IV',
+        tag: '1g STAT',
+        sub: 'Carbapenem • Escalation cover for ESBL / severe septic shock',
+        cam: 'arm'
+      },
+      {
+        id: 'drug_metro',
+        category: '🦠 Antibiotics (Empiric Broad-Spectrum)',
+        title: 'Metronidazole 500mg IV',
+        tag: '500mg IV',
+        sub: 'Nitroimidazole • Anaerobic cover only (insufficient monotherapy for urosepsis)',
+        cam: 'arm'
+      },
+      {
+        id: 'drug_amox_oral',
+        category: '🦠 Antibiotics (Empiric Broad-Spectrum)',
+        title: 'Amoxicillin 500mg (Narrow / Oral-Equivalent)',
+        tag: '500mg',
+        sub: 'Narrow-spectrum aminopenicillin • High Gram-negative resistance in sepsis',
+        cam: 'arm'
+      },
+
+      // --- 3. VASOPRESSORS & INOTROPES ---
+      {
+        id: 'drug_norepi',
+        category: '⚡ Vasopressors & Inotropes',
+        title: 'Noradrenaline (Norepinephrine) Infusion',
+        tag: 'TITRATE MAP',
+        sub: 'Potent α1 agonist • 1st-line vasopressor in fluid-refractory septic shock',
+        cam: 'arm'
+      },
+      {
+        id: 'drug_vasopressin',
+        category: '⚡ Vasopressors & Inotropes',
+        title: 'Vasopressin (ADH) Infusion',
+        tag: '0.03 U/min',
+        sub: 'V1 receptor agonist • Catecholamine-sparing adjunct in refractory shock',
+        cam: 'arm'
+      },
+      {
+        id: 'drug_dobutamine',
+        category: '⚡ Vasopressors & Inotropes',
+        title: 'Dobutamine Infusion',
+        tag: 'INOTROPE',
+        sub: 'β1 agonist + β2 vasodilation • Increases CO, may drop BP if hypovolemic',
+        cam: 'arm'
+      },
+
+      // --- 4. ANALGESICS & ANTIPYRETICS ---
+      {
+        id: 'drug_para',
+        category: '🌡️ Analgesics & Antipyretics',
+        title: 'IV Paracetamol (Acetaminophen)',
+        tag: '1g IV',
+        sub: 'Central antipyretic & mild analgesic • Safe hemodynamic profile',
+        cam: 'arm'
+      },
+      {
+        id: 'drug_morphine',
+        category: '🌡️ Analgesics & Antipyretics',
+        title: 'IV Morphine Sulfate',
+        tag: '5mg IV',
+        sub: 'Opioid analgesic • Histamine release & venodilation (risk of hypotension & ↓RR)',
+        cam: 'arm'
+      },
+      {
+        id: 'drug_diclofenac',
+        category: '🌡️ Analgesics & Antipyretics',
+        title: 'IV Diclofenac (NSAID)',
+        tag: '75mg IV',
+        sub: 'COX inhibitor • Nephrotoxic in hypoperfused sepsis (↓renal perfusion / AKI risk)',
+        cam: 'arm'
+      },
+
+      // --- 5. CARDIOVASCULAR / ANTIHYPERTENSIVES / DIURETICS (HAZARD TRAPS) ---
+      {
+        id: 'drug_furosemide',
+        category: '⚠️ Diuretics & Vasodilators (Use Caution)',
+        title: 'IV Furosemide (Loop Diuretic)',
+        tag: '40mg IV',
+        sub: 'Forces diuresis • Depletes intravascular preload (severe BP drop in shock)',
+        cam: 'arm'
+      },
+      {
+        id: 'drug_gtn',
+        category: '⚠️ Diuretics & Vasodilators (Use Caution)',
+        title: 'IV Glyceryl Trinitrate (Nitroglycerin)',
+        tag: 'INFUSION',
+        sub: 'Potent venodilator • Contraindicated in SBP < 90 mmHg (precipitates collapse)',
+        cam: 'arm'
+      },
+      {
+        id: 'drug_labetalol',
+        category: '⚠️ Diuretics & Vasodilators (Use Caution)',
+        title: 'IV Labetalol (Alpha/Beta Blocker)',
+        tag: '20mg IV',
+        sub: 'Antihypertensive • Blunts compensatory tachycardia & drops MAP rapidly',
+        cam: 'arm'
+      },
+
+      // --- 6. ADJUNCTS & STEROIDS ---
+      {
+        id: 'drug_hydrocortisone',
+        category: '🛡️ Endocrine & Resuscitation Adjuncts',
+        title: 'IV Hydrocortisone 50mg',
+        tag: '50mg IV QDS',
+        sub: 'Corticosteroid • Supports vascular tone in refractory septic shock',
+        cam: 'arm'
+      }
+    ],
       labs: [
         { id: 'lab_bc',   title: '2 Sets Blood Cultures', sub: 'Aerobic & anaerobic peripheral venous bottles', tag: 'Microbiology' },
         { id: 'lab_vbg',  title: 'Point-of-Care VBG & Lactate', sub: 'Immediate pH, base excess & serum lactate', tag: 'Blood Gas' },
